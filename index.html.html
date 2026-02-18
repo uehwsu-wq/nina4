@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nina Fashion</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase v10 -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js';
+        import { getDatabase, ref, set, get, push, remove, update, onValue, increment } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js';
+        import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
+
+        // 🔥 FIREBASE CONFIG - SIZ TO'LDIRING!
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+            projectId: "YOUR_PROJECT",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const storage = getStorage(app);
+
+        window.db = db;
+        window.storage = storage;
+        window.dbRef = ref;
+        window.dbSet = set;
+        window.dbGet = get;
+        window.dbPush = push;
+        window.dbRemove = remove;
+        window.dbUpdate = update;
+        window.dbOnValue = onValue;
+        window.dbIncrement = increment;
+        window.storageRef = storageRef;
+        window.storageUpload = uploadBytes;
+        window.storageGetURL = getDownloadURL;
+        window.firebaseReady = true;
+
+        // Initialize demo data if empty
+        const productsRef = ref(db, 'products');
+        const categoriesRef = ref(db, 'categories');
+        
+        get(productsRef).then(snap => {
+            if (!snap.exists()) {
+                set(productsRef, {
+                    'ST001': {
+                        code: 'ST-001',
+                        name_uz: 'PIRAMIDA',
+                        name_ru: 'ПИРАМИДА',
+                        material_uz: 'MARKIZA',
+                        material_ru: 'МАРКИЗА',
+                        desc_uz: 'Yuqori sifatli Markiza materialidan tayyorlangan zamonaviy model.',
+                        desc_ru: 'Современная модель из высококачественной маркизовой ткани.',
+                        category: 'populyar',
+                        image: '',
+                        sizes: '',
+                        views: 0,
+                        likes: 0,
+                        createdAt: Date.now()
+                    }
+                });
+            }
+        });
+
+        get(categoriesRef).then(snap => {
+            if (!snap.exists()) {
+                set(categoriesRef, {
+                    populyar: { name_uz: 'Populyar', name_ru: 'Популярные' },
+                    premium: { name_uz: 'Premium', name_ru: 'Премиум' },
+                    klassik: { name_uz: 'Klassik', name_ru: 'Классика' }
+                });
+            }
+        });
+
+        window.dispatchEvent(new Event('firebaseLoaded'));
+    </script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg: #fafafa;
+            --white: #ffffff;
+            --black: #0a0a0a;
+            --gray: #6b6b6b;
+            --light: #e8e8e8;
+            --accent: #d4af37;
+            --red: #ef4444;
+            --green: #10b981;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--black);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ========== LOADING ========== */
+        #loading {
+            position: fixed;
+            inset: 0;
+            background: var(--white);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--light);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ========== CATALOG ========== */
+        #catalog { display: none; }
+        #catalog.active { display: block; }
+
+        .header {
+            background: var(--white);
+            padding: 16px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--light);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            font-family: 'Playfair Display', serif;
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+
+        .lang {
+            display: flex;
+            gap: 4px;
+            background: var(--bg);
+            border-radius: 20px;
+            padding: 3px;
+        }
+
+        .lang-btn {
+            padding: 5px 12px;
+            border: none;
+            background: transparent;
+            border-radius: 16px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--gray);
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .lang-btn.active {
+            background: var(--white);
+            color: var(--black);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+        }
+
+        .search {
+            padding: 0 18px 14px;
+            background: var(--white);
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 11px 16px;
+            border: 1px solid var(--light);
+            border-radius: 10px;
+            font-size: 0.9rem;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .cats {
+            display: flex;
+            gap: 8px;
+            padding: 12px 18px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            background: var(--white);
+            border-bottom: 1px solid var(--light);
+        }
+
+        .cats::-webkit-scrollbar { display: none; }
+
+        .cat-btn {
+            padding: 8px 18px;
+            border: 1px solid var(--light);
+            background: var(--white);
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .cat-btn.active {
+            background: var(--black);
+            color: var(--white);
+            border-color: var(--black);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            padding: 16px;
+            padding-bottom: 100px;
+        }
+
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+
+        .card:active { transform: scale(0.98); }
+
+        .card-img {
+            width: 100%;
+            height: 180px;
+            background: linear-gradient(135deg, #f5f5f5, #e0e0e0);
+            position: relative;
+        }
+
+        .card-img img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .card-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+        }
+
+        .card-info {
+            padding: 11px;
+        }
+
+        .card-code {
+            font-size: 0.7rem;
+            color: var(--gray);
+            font-weight: 500;
+            margin-bottom: 3px;
+        }
+
+        .card-name {
+            font-family: 'Playfair Display', serif;
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .card-material {
+            font-size: 0.8rem;
+            color: var(--gray);
+        }
+
+        /* ========== MODAL ========== */
+        .modal {
+            position: fixed;
+            inset: 0;
+            z-index: 500;
+            display: none;
+        }
+
+        .modal.active { display: block; }
+
+        .modal-bg {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+        }
+
+        .modal-sheet {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--white);
+            border-radius: 20px 20px 0 0;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        .modal-handle {
+            width: 36px;
+            height: 4px;
+            background: var(--light);
+            border-radius: 2px;
+            margin: 10px auto;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 30px;
+            height: 30px;
+            border: none;
+            background: var(--bg);
+            border-radius: 50%;
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .detail-img {
+            width: 100%;
+            height: 340px;
+            background: linear-gradient(135deg, #f5f5f5, #e0e0e0);
+            position: relative;
+        }
+
+        .detail-img img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .detail-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 5rem;
+        }
+
+        .detail-body {
+            padding: 20px;
+            padding-bottom: 40px;
+        }
+
+        .detail-code {
+            display: inline-block;
+            background: var(--accent);
+            color: var(--white);
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .detail-name {
+            font-family: 'Playfair Display', serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .detail-material {
+            color: var(--gray);
+            margin-bottom: 14px;
+        }
+
+        .detail-desc {
+            line-height: 1.6;
+            color: var(--gray);
+            margin-bottom: 18px;
+            font-size: 0.92rem;
+        }
+
+        .detail-actions {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .action-btn {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid var(--light);
+            background: var(--white);
+            border-radius: 10px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: 0.2s;
+        }
+
+        .action-btn:active { transform: scale(0.96); }
+
+        .action-btn.liked {
+            background: #fee;
+            border-color: var(--red);
+            color: var(--red);
+        }
+
+        .detail-section {
+            background: var(--bg);
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 12px;
+        }
+
+        .section-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+        }
+
+        .sizes {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .size-tag {
+            padding: 8px 14px;
+            border: 1px solid var(--light);
+            background: var(--white);
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        /* ========== ADMIN ========== */
+        #admin { display: none; }
+        #admin.active { display: block; }
+
+        .admin-header {
+            background: var(--black);
+            color: var(--white);
+            padding: 16px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .admin-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 1.3rem;
+            font-weight: 700;
+        }
+
+        .admin-nav {
+            display: flex;
+            background: var(--white);
+            border-bottom: 1px solid var(--light);
+            overflow-x: auto;
+        }
+
+        .admin-nav-btn {
+            padding: 14px 18px;
+            border: none;
+            background: transparent;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--gray);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            white-space: nowrap;
+            transition: 0.2s;
+        }
+
+        .admin-nav-btn.active {
+            color: var(--black);
+            border-bottom-color: var(--accent);
+        }
+
+        .admin-content {
+            padding: 18px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .admin-tab { display: none; }
+        .admin-tab.active { display: block; }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            background: var(--white);
+            padding: 18px;
+            border-radius: 10px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+
+        .stat-num {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+
+        .stat-lbl {
+            font-size: 0.82rem;
+            color: var(--gray);
+            margin-top: 3px;
+        }
+
+        .card-white {
+            background: var(--white);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+            margin-bottom: 18px;
+        }
+
+        .card-white h3 {
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--light);
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        textarea.form-input {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        select.form-input {
+            cursor: pointer;
+        }
+
+        .upload-box {
+            border: 2px dashed var(--light);
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .upload-box:hover {
+            border-color: var(--accent);
+            background: var(--bg);
+        }
+
+        .upload-box input {
+            display: none;
+        }
+
+        .upload-preview {
+            max-width: 180px;
+            max-height: 180px;
+            margin: 10px auto 0;
+            border-radius: 8px;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-black {
+            background: var(--black);
+            color: var(--white);
+        }
+
+        .btn-black:hover {
+            background: #2a2a2a;
+        }
+
+        .btn-full {
+            width: 100%;
+        }
+
+        .btn-sm {
+            padding: 7px 14px;
+            font-size: 0.8rem;
+        }
+
+        .btn-red {
+            background: var(--red);
+            color: var(--white);
+        }
+
+        .btn-green {
+            background: var(--green);
+            color: var(--white);
+        }
+
+        .product-row {
+            background: var(--white);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 10px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+
+        .product-thumb {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+            background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .product-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .product-meta {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .product-meta-code {
+            font-size: 0.75rem;
+            color: var(--gray);
+            margin-bottom: 2px;
+        }
+
+        .product-meta-name {
+            font-weight: 600;
+            font-size: 0.92rem;
+            margin-bottom: 2px;
+        }
+
+        .product-meta-cat {
+            font-size: 0.8rem;
+            color: var(--gray);
+        }
+
+        .product-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--black);
+            color: var(--white);
+            padding: 12px 22px;
+            border-radius: 20px;
+            font-weight: 500;
+            z-index: 9999;
+            transition: 0.3s;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .admin-secret {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            width: 8px;
+            height: 8px;
+            background: transparent;
+            border-radius: 50%;
+            z-index: 1000;
+        }
+
+        .empty {
+            grid-column: 1/-1;
+            text-align: center;
+            padding: 50px 20px;
+            color: var(--gray);
+        }
+
+        @media (max-width: 480px) {
+            .form-row { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="loading">
+    <div class="spinner"></div>
+</div>
+
+<!-- CATALOG -->
+<div id="catalog">
+    <div class="header">
+        <div class="logo">NINA</div>
+        <div class="lang">
+            <button class="lang-btn active" data-lang="uz">O'z</button>
+            <button class="lang-btn" data-lang="ru">Ру</button>
+        </div>
+    </div>
+    
+    <div class="search">
+        <input class="search-input" id="searchInput" placeholder="Qidirish...">
+    </div>
+    
+    <div class="cats" id="catsBar"></div>
+    
+    <div class="grid" id="productsGrid"></div>
+    
+    <div class="admin-secret" id="adminSecret"></div>
+</div>
+
+<!-- ADMIN -->
+<div id="admin">
+    <div class="admin-header">
+        <div class="admin-title">NINA ADMIN</div>
+        <div class="lang">
+            <button class="lang-btn active" data-lang="uz">O'z</button>
+            <button class="lang-btn" data-lang="ru">Ру</button>
+        </div>
+    </div>
+    
+    <div class="admin-nav">
+        <button class="admin-nav-btn active" data-tab="dashboard">📊 Dashboard</button>
+        <button class="admin-nav-btn" data-tab="add">➕ Qo'shish</button>
+        <button class="admin-nav-btn" data-tab="list">📋 Ro'yxat</button>
+        <button class="admin-nav-btn" data-tab="stats">📈 Statistika</button>
+        <button class="admin-nav-btn" data-tab="cats">🏷️ Kategoriyalar</button>
+    </div>
+    
+    <div class="admin-content">
+        <div class="admin-tab active" id="tab-dashboard">
+            <div class="stat-grid">
+                <div class="stat-box"><div class="stat-num" id="a-total">0</div><div class="stat-lbl">Mahsulotlar</div></div>
+                <div class="stat-box"><div class="stat-num" id="a-views">0</div><div class="stat-lbl">Ko'rishlar</div></div>
+                <div class="stat-box"><div class="stat-num" id="a-likes">0</div><div class="stat-lbl">Like'lar</div></div>
+                <div class="stat-box"><div class="stat-num" id="a-cats">0</div><div class="stat-lbl">Kategoriyalar</div></div>
+            </div>
+            <div class="card-white">
+                <h3>🏆 Top mahsulotlar</h3>
+                <div id="a-top"></div>
+            </div>
+        </div>
+        
+        <div class="admin-tab" id="tab-add">
+            <div class="card-white">
+                <h3>➕ Yangi mahsulot</h3>
+                <form id="addForm">
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Kod *</label><input class="form-input" name="code" required></div>
+                        <div class="form-group"><label class="form-label">Kategoriya *</label><select class="form-input" name="category" id="catSelect" required></select></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Nomi (UZ) *</label><input class="form-input" name="name_uz" required></div>
+                        <div class="form-group"><label class="form-label">Название (RU) *</label><input class="form-input" name="name_ru" required></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Material (UZ) *</label><input class="form-input" name="material_uz" required></div>
+                        <div class="form-group"><label class="form-label">Материал (RU) *</label><input class="form-input" name="material_ru" required></div>
+                    </div>
+                    <div class="form-group"><label class="form-label">Tavsif (UZ) *</label><textarea class="form-input" name="desc_uz" required></textarea></div>
+                    <div class="form-group"><label class="form-label">Описание (RU) *</label><textarea class="form-input" name="desc_ru" required></textarea></div>
+                    <div class="form-group"><label class="form-label">O'lchamlar (ixtiyoriy)</label><input class="form-input" name="sizes" placeholder="42,44,46 yoki KICHIK,KATTA"></div>
+                    <div class="form-group">
+                        <label class="form-label">Rasm yuklash</label>
+                        <div class="upload-box" onclick="document.getElementById('imageUpload').click()">
+                            <input type="file" id="imageUpload" accept="image/*">
+                            <div>📤 Rasmni yuklash</div>
+                            <img id="imagePreview" class="upload-preview" style="display:none">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-black btn-full">💾 Saqlash</button>
+                </form>
+            </div>
+        </div>
+        
+        <div class="admin-tab" id="tab-list">
+            <div id="productsList"></div>
+        </div>
+        
+        <div class="admin-tab" id="tab-stats">
+            <div class="card-white">
+                <h3>📈 Ko'rishlar statistikasi</h3>
+                <div id="statsContent"></div>
+            </div>
+        </div>
+        
+        <div class="admin-tab" id="tab-cats">
+            <div class="card-white">
+                <h3>🏷️ Kategoriyalar</h3>
+                <div id="categoriesList"></div>
+                <hr style="margin:16px 0; border:none; border-top:1px solid var(--light)">
+                <h3 style="font-size:0.95rem; margin-bottom:12px;">➕ Yangi kategoriya</h3>
+                <form id="addCatForm">
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Nom (UZ)</label><input class="form-input" name="name_uz" required></div>
+                        <div class="form-group"><label class="form-label">Название (RU)</label><input class="form-input" name="name_ru" required></div>
+                    </div>
+                    <button type="submit" class="btn btn-black btn-full">Qo'shish</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal" id="modal">
+    <div class="modal-bg" onclick="closeModal()"></div>
+    <div class="modal-sheet">
+        <div class="modal-handle"></div>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+        <div id="modalContent"></div>
+    </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal" id="editModal">
+    <div class="modal-bg" onclick="closeEditModal()"></div>
+    <div class="modal-sheet">
+        <div class="modal-handle"></div>
+        <button class="modal-close" onclick="closeEditModal()">✕</button>
+        <div style="padding:20px;">
+            <h3 style="margin-bottom:16px;">✏️ Tahrirlash</h3>
+            <form id="editForm"></form>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) {
+    tg.expand();
+    tg.setHeaderColor('#fafafa');
+}
+
+const ADMIN_PASS = 'nina2026';
+let currentLang = 'uz';
+let allProducts = {};
+let allCategories = {};
+let currentCat = 'all';
+let tapCount = 0;
+let tapTimer;
+
+const t = {
+    uz: { search: 'Qidirish...', all: 'Barchasi', noResult: 'Hech narsa topilmadi' },
+    ru: { search: 'Поиск...', all: 'Все', noResult: 'Ничего не найдено' }
+};
+
+function wait(cb) {
+    if (window.firebaseReady) cb();
+    else window.addEventListener('firebaseLoaded', cb, {once:true});
+}
+
+function loadData() {
+    wait(() => {
+        window.dbOnValue(window.dbRef(window.db, 'products'), snap => {
+            allProducts = snap.val() || {};
+            renderProducts();
+            if (document.getElementById('admin').classList.contains('active')) {
+                updateAdminDashboard();
+                renderProductsList();
+                renderStats();
+            }
+        });
+        
+        window.dbOnValue(window.dbRef(window.db, 'categories'), snap => {
+            allCategories = snap.val() || {};
+            renderCats();
+            updateCatSelect();
+            renderCategoriesList();
+        });
+    });
+}
+
+function renderCats() {
+    const bar = document.getElementById('catsBar');
+    const cats = Object.keys(allCategories);
+    bar.innerHTML = `<button class="cat-btn active" data-cat="all">${t[currentLang].all}</button>` +
+        cats.map(k => `<button class="cat-btn" data-cat="${k}">${currentLang==='uz'? allCategories[k].name_uz : allCategories[k].name_ru}</button>`).join('');
+    
+    bar.querySelectorAll('.cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentCat = btn.dataset.cat;
+            bar.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderProducts();
+        });
+    });
+}
+
+function renderProducts() {
+    const search = document.getElementById('searchInput')?.value?.toLowerCase() || '';
+    const grid = document.getElementById('productsGrid');
+    
+    const filtered = Object.values(allProducts).filter(p => {
+        const matchCat = currentCat === 'all' || p.category === currentCat;
+        const matchSearch = !search || p.code?.toLowerCase().includes(search) || p.name_uz?.toLowerCase().includes(search) || p.name_ru?.toLowerCase().includes(search);
+        return matchCat && matchSearch;
+    });
+    
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="empty"><div style="font-size:3rem; margin-bottom:10px;">🔍</div><div>${t[currentLang].noResult}</div></div>`;
+        return;
+    }
+    
+    grid.innerHTML = filtered.map(p => `
+        <div class="card" onclick="openProduct('${p.code.replace(/[^a-zA-Z0-9]/g,'')}')">
+            <div class="card-img">
+                ${p.image ? `<img src="${p.image}">` : '<div class="card-placeholder">👗</div>'}
+            </div>
+            <div class="card-info">
+                <div class="card-code">${p.code}</div>
+                <div class="card-name">${currentLang==='uz'? p.name_uz : p.name_ru}</div>
+                <div class="card-material">${currentLang==='uz'? p.material_uz : p.material_ru}</div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function openProduct(code) {
+    const p = Object.values(allProducts).find(pr => pr.code.replace(/[^a-zA-Z0-9]/g,'') === code);
+    if (!p) return;
+    
+    const prodKey = Object.keys(allProducts).find(k => allProducts[k].code === p.code);
+    
+    wait(() => {
+        window.dbUpdate(window.dbRef(window.db, `products/${prodKey}`), {views: window.dbIncrement(1)});
+    });
+    
+    const userLiked = localStorage.getItem(`liked_${prodKey}`) === 'true';
+    
+    document.getElementById('modalContent').innerHTML = `
+        <div class="detail-img">
+            ${p.image ? `<img src="${p.image}">` : '<div class="detail-placeholder">👗</div>'}
+        </div>
+        <div class="detail-body">
+            <span class="detail-code">${p.code}</span>
+            <div class="detail-name">${currentLang==='uz'? p.name_uz : p.name_ru}</div>
+            <div class="detail-material">🧵 ${currentLang==='uz'? p.material_uz : p.material_ru}</div>
+            <div class="detail-desc">${currentLang==='uz'? p.desc_uz : p.desc_ru}</div>
+            <div class="detail-actions">
+                <button class="action-btn ${userLiked?'liked':''}" onclick="toggleLike('${prodKey}')">
+                    <span>${userLiked?'❤️':'🤍'}</span>
+                    <span id="likeCount-${prodKey}">${p.likes||0}</span>
+                </button>
+                <button class="action-btn" onclick="shareProduct('${p.code}')">
+                    <span>📤</span>
+                    <span>Ulashish</span>
+                </button>
+            </div>
+            ${p.sizes ? `<div class="detail-section"><div class="section-label">O'LCHAMLAR</div><div class="sizes">${p.sizes.split(',').map(s=>`<div class="size-tag">${s.trim()}</div>`).join('')}</div></div>` : ''}
+        </div>
+    `;
+    
+    document.getElementById('modal').classList.add('active');
+    if (tg) tg.HapticFeedback?.impactOccurred('medium');
+}
+
+function toggleLike(prodKey) {
+    const liked = localStorage.getItem(`liked_${prodKey}`) === 'true';
+    const newLiked = !liked;
+    
+    localStorage.setItem(`liked_${prodKey}`, newLiked);
+    
+    wait(() => {
+        window.dbUpdate(window.dbRef(window.db, `products/${prodKey}`), {likes: window.dbIncrement(newLiked ? 1 : -1)});
+    });
+    
+    const btn = event.currentTarget;
+    btn.classList.toggle('liked', newLiked);
+    btn.querySelector('span:first-child').textContent = newLiked ? '❤️' : '🤍';
+    
+    if (tg) tg.HapticFeedback?.impactOccurred('light');
+}
+
+function shareProduct(code) {
+    const url = `${window.location.origin}${window.location.pathname}?product=${code.replace(/[^a-zA-Z0-9]/g,'')}`;
+    if (tg) {
+        tg.switchInlineQuery(code, ['users','groups','channels']);
+    } else {
+        navigator.clipboard?.writeText(url);
+        showToast('📋 Havola nusxalandi!');
+    }
+}
+
+function closeModal() {
+    document.getElementById('modal').classList.remove('active');
+}
+
+document.querySelectorAll('.lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        currentLang = btn.dataset.lang;
+        document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('searchInput').placeholder = t[currentLang].search;
+        renderCats();
+        renderProducts();
+    });
+});
+
+let searchTimer;
+document.getElementById('searchInput')?.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderProducts, 250);
+});
+
+// ADMIN SECRET
+document.getElementById('adminSecret')?.addEventListener('click', () => {
+    tapCount++;
+    clearTimeout(tapTimer);
+    
+    if (tapCount >= 3) {
+        const pass = prompt('Parol:');
+        if (pass === ADMIN_PASS) {
+            showAdmin();
+        } else {
+            alert('Noto\'g\'ri parol!');
+        }
+        tapCount = 0;
+    }
+    
+    tapTimer = setTimeout(() => tapCount = 0, 600);
+});
+
+function showAdmin() {
+    document.getElementById('catalog').classList.remove('active');
+    document.getElementById('admin').classList.add('active');
+    loadData();
+}
+
+// ADMIN NAV
+document.querySelectorAll('.admin-nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${tab}`).classList.add('active');
+        
+        if (tab === 'list') renderProductsList();
+        if (tab === 'stats') renderStats();
+        if (tab === 'cats') renderCategoriesList();
+    });
+});
+
+function updateCatSelect() {
+    const sel = document.getElementById('catSelect');
+    sel.innerHTML = Object.keys(allCategories).map(k => `<option value="${k}">${allCategories[k].name_uz}</option>`).join('');
+}
+
+function updateAdminDashboard() {
+    const prods = Object.values(allProducts);
+    const totalViews = prods.reduce((s,p) => s+(p.views||0), 0);
+    const totalLikes = prods.reduce((s,p) => s+(p.likes||0), 0);
+    
+    document.getElementById('a-total').textContent = prods.length;
+    document.getElementById('a-views').textContent = totalViews;
+    document.getElementById('a-likes').textContent = totalLikes;
+    document.getElementById('a-cats').textContent = Object.keys(allCategories).length;
+    
+    const top3 = [...prods].sort((a,b) => (b.views||0)-(a.views||0)).slice(0,3);
+    document.getElementById('a-top').innerHTML = top3.map(p => `
+        <div style="display:flex; justify-content:space-between; padding:10px; background:var(--bg); border-radius:8px; margin-bottom:8px;">
+            <span><strong>${p.code}</strong> — ${p.name_uz}</span>
+            <span style="color:var(--gray)">👁 ${p.views||0} ❤️ ${p.likes||0}</span>
+        </div>
+    `).join('');
+}
+
+// ADD PRODUCT
+document.getElementById('imageUpload')?.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const preview = document.getElementById('imagePreview');
+            preview.src = ev.target.result;
+            preview.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+document.getElementById('addForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const code = fd.get('code').trim().toUpperCase();
+    const file = document.getElementById('imageUpload').files[0];
+    
+    let imageUrl = '';
+    if (file) {
+        showToast('📤 Rasm yuklanmoqda...');
+        const storRef = window.storageRef(window.storage, `products/${Date.now()}_${file.name}`);
+        await window.storageUpload(storRef, file);
+        imageUrl = await window.storageGetURL(storRef);
+    }
+    
+    const newProduct = {
+        code,
+        name_uz: fd.get('name_uz').trim(),
+        name_ru: fd.get('name_ru').trim(),
+        material_uz: fd.get('material_uz').trim(),
+        material_ru: fd.get('material_ru').trim(),
+        desc_uz: fd.get('desc_uz').trim(),
+        desc_ru: fd.get('desc_ru').trim(),
+        category: fd.get('category'),
+        sizes: fd.get('sizes').trim(),
+        image: imageUrl,
+        views: 0,
+        likes: 0,
+        createdAt: Date.now()
+    };
+    
+    wait(() => {
+        const key = code.replace(/[^a-zA-Z0-9]/g,'');
+        window.dbSet(window.dbRef(window.db, `products/${key}`), newProduct).then(() => {
+            showToast('✅ Qo\'shildi!');
+            e.target.reset();
+            document.getElementById('imagePreview').style.display = 'none';
+            if (tg) tg.HapticFeedback?.notificationOccurred('success');
+        });
+    });
+});
+
+function renderProductsList() {
+    const list = document.getElementById('productsList');
+    const prods = Object.entries(allProducts);
+    
+    if (prods.length === 0) {
+        list.innerHTML = '<div style="text-align:center; color:var(--gray); padding:40px;">Mahsulotlar yo\'q</div>';
+        return;
+    }
+    
+    list.innerHTML = prods.map(([k,p]) => `
+        <div class="product-row">
+            <div class="product-thumb">${p.image ? `<img src="${p.image}">` : '👗'}</div>
+            <div class="product-meta">
+                <div class="product-meta-code">${p.code} · 👁 ${p.views||0} ❤️ ${p.likes||0}</div>
+                <div class="product-meta-name">${p.name_uz}</div>
+                <div class="product-meta-cat">${allCategories[p.category]?.name_uz || p.category}</div>
+            </div>
+            <div class="product-actions">
+                <button class="btn btn-sm btn-green" onclick="editProduct('${k}')">✏️</button>
+                <button class="btn btn-sm btn-red" onclick="deleteProduct('${k}')">🗑️</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+function editProduct(key) {
+    const p = allProducts[key];
+    document.getElementById('editForm').innerHTML = `
+        <div class="form-row">
+            <div class="form-group"><label class="form-label">Kod</label><input class="form-input" name="code" value="${p.code}" required></div>
+            <div class="form-group"><label class="form-label">Kategoriya</label><select class="form-input" name="category">${Object.keys(allCategories).map(k=>`<option value="${k}" ${p.category===k?'selected':''}>${allCategories[k].name_uz}</option>`).join('')}</select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label class="form-label">Nomi (UZ)</label><input class="form-input" name="name_uz" value="${p.name_uz}" required></div>
+            <div class="form-group"><label class="form-label">Название (RU)</label><input class="form-input" name="name_ru" value="${p.name_ru}" required></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label class="form-label">Material (UZ)</label><input class="form-input" name="material_uz" value="${p.material_uz}" required></div>
+            <div class="form-group"><label class="form-label">Материал (RU)</label><input class="form-input" name="material_ru" value="${p.material_ru}" required></div>
+        </div>
+        <div class="form-group"><label class="form-label">Tavsif (UZ)</label><textarea class="form-input" name="desc_uz" required>${p.desc_uz}</textarea></div>
+        <div class="form-group"><label class="form-label">Описание (RU)</label><textarea class="form-input" name="desc_ru" required>${p.desc_ru}</textarea></div>
+        <div class="form-group"><label class="form-label">O'lchamlar</label><input class="form-input" name="sizes" value="${p.sizes||''}"></div>
+        <button type="submit" class="btn btn-black btn-full">💾 Saqlash</button>
+    `;
+    
+    document.getElementById('editForm').onsubmit = e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const updated = {
+            code: fd.get('code').trim(),
+            name_uz: fd.get('name_uz').trim(),
+            name_ru: fd.get('name_ru').trim(),
+            material_uz: fd.get('material_uz').trim(),
+            material_ru: fd.get('material_ru').trim(),
+            desc_uz: fd.get('desc_uz').trim(),
+            desc_ru: fd.get('desc_ru').trim(),
+            category: fd.get('category'),
+            sizes: fd.get('sizes').trim()
+        };
+        
+        wait(() => {
+            window.dbUpdate(window.dbRef(window.db, `products/${key}`), updated).then(() => {
+                showToast('✅ Yangilandi!');
+                closeEditModal();
+            });
+        });
+    };
+    
+    document.getElementById('editModal').classList.add('active');
+}
+
+function closeEditModal() {
+    document.getElementById('editModal').classList.remove('active');
+}
+
+function deleteProduct(key) {
+    if (!confirm('O\'chirasizmi?')) return;
+    wait(() => {
+        window.dbRemove(window.dbRef(window.db, `products/${key}`)).then(() => {
+            showToast('🗑️ O\'chirildi!');
+        });
+    });
+}
+
+function renderStats() {
+    const prods = Object.values(allProducts);
+    const maxViews = Math.max(...prods.map(p=>p.views||0), 1);
+    const sorted = [...prods].sort((a,b)=>(b.views||0)-(a.views||0));
+    
+    document.getElementById('statsContent').innerHTML = sorted.map(p => `
+        <div style="margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.9rem;">
+                <span><strong>${p.code}</strong> — ${p.name_uz}</span>
+                <span style="color:var(--gray)">👁 ${p.views||0} ❤️ ${p.likes||0}</span>
+            </div>
+            <div style="height:6px; background:var(--light); border-radius:3px; overflow:hidden;">
+                <div style="width:${((p.views||0)/maxViews*100)}%; height:100%; background:var(--accent); transition:1s;"></div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderCategoriesList() {
+    const list = document.getElementById('categoriesList');
+    list.innerHTML = Object.entries(allCategories).map(([k,c]) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; background:var(--bg); border-radius:8px; margin-bottom:8px;">
+            <div><strong>${c.name_uz}</strong> / ${c.name_ru}</div>
+            <button class="btn btn-sm btn-red" onclick="deleteCat('${k}')">🗑️</button>
+        </div>
+    `).join('');
+}
+
+document.getElementById('addCatForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const key = fd.get('name_uz').trim().toLowerCase().replace(/\s+/g,'_');
+    
+    wait(() => {
+        window.dbSet(window.dbRef(window.db, `categories/${key}`), {
+            name_uz: fd.get('name_uz').trim(),
+            name_ru: fd.get('name_ru').trim()
+        }).then(() => {
+            showToast('✅ Kategoriya qo\'shildi!');
+            e.target.reset();
+        });
+    });
+});
+
+function deleteCat(key) {
+    if (!confirm('O\'chirasizmi?')) return;
+    wait(() => {
+        window.dbRemove(window.dbRef(window.db, `categories/${key}`)).then(() => {
+            showToast('🗑️ O\'chirildi!');
+        });
+    });
+}
+
+function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+function init() {
+    setTimeout(() => {
+        document.getElementById('loading').style.display = 'none';
+        
+        // Check for direct product link
+        const params = new URLSearchParams(window.location.search);
+        const productCode = params.get('product');
+        
+        document.getElementById('catalog').classList.add('active');
+        loadData();
+        
+        if (productCode) {
+            setTimeout(() => openProduct(productCode), 500);
+        }
+    }, 800);
+}
+
+init();
+</script>
+</body>
+</html>
